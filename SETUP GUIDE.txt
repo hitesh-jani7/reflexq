@@ -77,6 +77,27 @@ PART C.  Running a quiz in class
 4. Click "Start quiz". Press SPACE or the RIGHT ARROW key to move on:
       question  ->  answer graph  ->  scoreboard  ->  next question
    Pressing SPACE during a question stops the timer early.
+
+   PAUSE  (RQ_PAUSE_V1)
+   Click "Pause" (or press P) on a question, the answer graph or the
+   scoreboard. The timer stops and students' phones show "Quiz paused".
+   The pause panel lets you:
+      Resume ........................ carry on exactly where you stopped
+                                      (the timer continues from where it
+                                      was frozen)
+      Restart this question ......... ask the same question again with the
+                                      full time (answers already given to
+                                      it are removed)
+      Restart quiz from question 1 .. all scores back to 0, students stay
+                                      joined, you are back at the QR code
+      Back to start screen .......... leave the quiz paused; a yellow
+                                      "A quiz is paused" box on the start
+                                      screen lets you resume, restart or
+                                      cancel it later
+      Cancel quiz ................... end it; results so far are kept in
+                                      "Previous results"
+   Keep the ReflexQ window open while a quiz is paused: the free server
+   stays awake only while ReflexQ is open on your computer.
    The question ends by itself when everyone has answered.
 
 5. At the end you see the top 3, the % correct for every question

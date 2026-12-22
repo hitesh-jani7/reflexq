@@ -300,6 +300,10 @@
   // ------------------------------------------------------------ create / resume
   $('createBtn').onclick = () => {
     if (!questions.length) return;
+    if (session) {
+      if (!confirm('A quiz is still paused. Creating a new quiz will cancel it.\n\nContinue?')) return;
+      socket.emit('host:end'); store.del('rq_session'); session = null; hidePause();
+    }
     $('createBtn').disabled = true; $('createErr').textContent = '';
     socket.timeout(15000).emit('host:create', {
       questions: questions.map(q => ({ ...q, ...effScoring(q) })), password: $('password').value,
@@ -338,7 +342,7 @@
 
   function enterLobby(players, showText) {
     state = 'lobby';
-    MUSIC.stop();
+    MUSIC.stop(); hidePause();
     $('pin').textContent = session.pin;
     $('qr').src = `/qr/${session.pin}.png`;
     $('joinUrl').textContent = info.base.replace(/^https?:\/\//, '');
@@ -357,7 +361,7 @@
   };
   function endSession() {
     viewingPast = false;
-    MUSIC.stop();
+    MUSIC.stop(); hidePause();
     store.del('rq_session'); session = null; state = 'setup';
     clearInterval(tickTimer);
     renderHistory();
@@ -381,6 +385,10 @@
       if (s.state === 'lobby') enterLobby(s.players, s.settings.showText);
       else if (s.state === 'question') { renderPlayers(s.players); showQuestion(s.question); }
       else if (s.state === 'ended') showFinal();
+      else if (s.state === 'paused') {
+        $('board').innerHTML = '<h2>Quiz paused</h2>'; $('lbProgress').textContent = '';
+        show('leader'); showPaused(s.paused);
+      }
       else {
         state = 'leaderboard';
         $('board').innerHTML = `<h2>Quiz paused</h2><div class="lrow" style="justify-content:center">Press “Next” to continue from question ${current + 2 > s.questions.length ? s.questions.length : current + 2}</div>`;
@@ -425,6 +433,65 @@
   socket.on('players', renderPlayers);
   $('startBtn').onclick = () => socket.emit('host:next');
 
+  // RQ_PAUSE_V1 ------------------------------------------------ pause / resume / restart / cancel
+  function pauseText(d) {
+    const qn = `question ${d.index + 1} of ${d.total}`;
+    if (d.from === 'question') return `Paused during ${qn} · ${Math.ceil(Math.min(d.remainingMs, d.time * 1000) / 1000)} s left · ${d.answered} of ${d.players} answered`;
+    if (d.from === 'reveal') return `Paused after ${qn} (answer shown) · ${d.players} students`;
+    return `Paused on the scoreboard after ${qn} · ${d.players} students`;
+  }
+  function hidePause() {
+    $('pauseOverlay').classList.add('hidden');
+    $('pausedCard').style.display = 'none';
+  }
+  function showPaused(d) {
+    state = 'paused';
+    clearInterval(tickTimer); MUSIC.stop();
+    $('getready').classList.add('hidden');
+    $('pauseInfo').textContent = pauseText(d);
+    $('pausedText').textContent = `${(rec && rec.title) || 'Untitled quiz'} — ${pauseText(d)}`;
+    $('pRestartQ').classList.toggle('hidden', d.from !== 'question');
+    if (!$('setup').classList.contains('hidden')) $('pausedCard').style.display = '';
+    else { $('pauseOverlay').classList.remove('hidden'); $('pResume').focus(); }
+  }
+  function requestPause() { if (['question', 'reveal', 'leaderboard'].includes(state)) socket.emit('host:pause'); }
+  function requestResume() { if (state === 'paused') socket.emit('host:resumeGame'); }
+  document.addEventListener('click', e => { if (e.target.closest('.pauseBtn')) requestPause(); });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'p' || e.key === 'P') && !e.target.matches('input, textarea, select')) {
+      if (state === 'paused') requestResume(); else requestPause();
+    }
+  });
+  socket.on('paused', showPaused);
+  $('pResume').onclick = requestResume;
+  $('pcResume').onclick = requestResume;
+  $('pRestartQ').onclick = () => {
+    if (confirm('Restart this question?\n\nAnswers already given to it are removed, and the full time starts again.')) socket.emit('host:restartQuestion');
+  };
+  const askRestartQuiz = () => {
+    if (confirm('Restart the quiz from question 1?\n\nAll scores go back to 0. Students stay joined.')) socket.emit('host:restartQuiz');
+  };
+  $('pRestartQuiz').onclick = askRestartQuiz;
+  $('pcRestart').onclick = askRestartQuiz;
+  $('pBack').onclick = () => {
+    $('pauseOverlay').classList.add('hidden');
+    show('setup');
+    $('pausedCard').style.display = '';
+    $('setup').scrollTo({ top: 0 });
+  };
+  const askCancelQuiz = () => {
+    if (!confirm('Cancel this quiz?\n\nStudents are disconnected. Results so far stay in “Previous results”.')) return;
+    socket.emit('host:end');
+    endSession();
+  };
+  $('pCancel').onclick = askCancelQuiz;
+  $('pcCancel').onclick = askCancelQuiz;
+  socket.on('restarted', d => {
+    rec = { pin: session.pin, title: rec ? rec.title : '', date: Date.now(), questions: rec ? rec.questions : [], responses: {}, roster: {}, final: null };
+    saveRec();
+    enterLobby(d.players, $('showText2').checked);
+  });
+
   // ------------------------------------------------------------ question
   function showQuestion(q) {
     state = 'question'; current = q.index;
@@ -435,7 +502,8 @@
     $('qhint').textContent = 'Press Space or → to stop the timer early';
     $('qNext').textContent = 'Skip ▸';
     $('timer').style.visibility = '';
-    $('rightBox').innerHTML = `<div class="big" id="acount">0</div>Answers`;
+    hidePause();
+    $('rightBox').innerHTML = `<div class="big" id="acount">${q.answered || 0}</div>Answers`;
     $('qmid').innerHTML = q.image ? `<img src="${esc(q.image)}" alt="">` : '';
     $('tiles').innerHTML = q.options.map((o, k) => `<div class="tile c${k}" data-k="${k}">${SH[k]}<span>${esc(o)}</span><span class="mark"></span></div>`).join('');
     const end = Date.now() + q.remainingMs;
@@ -462,7 +530,7 @@
 
   socket.on('reveal', d => {
     if (state === 'question') { MUSIC.stop(); MUSIC.sting('timeup'); }
-    state = 'reveal'; current = d.index;
+    state = 'reveal'; current = d.index; hidePause();
     clearInterval(tickTimer);
     $('timer').textContent = '0'; $('timer').classList.remove('low'); $('timer').style.visibility = 'hidden';
     $('getready').classList.add('hidden');
@@ -504,7 +572,7 @@
 
   // ------------------------------------------------------------ leaderboard
   socket.on('leaderboard', d => {
-    state = 'leaderboard';
+    state = 'leaderboard'; hidePause();
     $('board').innerHTML = `<h2>Scoreboard</h2>` + (d.top.length ? d.top.map((p, i) =>
       `<div class="lrow" style="animation-delay:${i * 60}ms"><span class="rk">${i + 1}</span><span>${esc(p.name)} <span class="roll">${esc(p.roll)}</span></span><span class="sc">${p.score}</span></div>`).join('')
       : '<div class="lrow">No students yet</div>');
@@ -611,6 +679,13 @@
   $('dlBtn').onclick = () => exportExcel(rec);
   $('newBtn').onclick = () => {
     const back = viewingPast;
+    if (back && session) {
+      // a paused quiz is still running: go back without ending it
+      viewingPast = false;
+      rec = store.get('rq_rec_' + session.pin, null);
+      show('setup'); $('pausedCard').style.display = ''; toggleHistory(true);
+      return;
+    }
     rec = null; endSession();
     if (back) toggleHistory(true);
   };

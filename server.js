@@ -120,7 +120,8 @@ function pushAnswerCount(g) {
 function questionForHost(g) {
   const q = g.questions[g.current];
   return { index: g.current, total: g.questions.length, q: q.q, options: q.options, time: q.time, image: q.image,
-    remainingMs: Math.max(0, g.qEnd - Date.now()), points: q.points, mode: q.mode, neg: q.neg };
+    remainingMs: Math.max(0, g.qEnd - Date.now()), points: q.points, mode: q.mode, neg: q.neg,
+    answered: g.answers ? g.answers.size : 0 };
 }
 
 function questionForPlayer(g, p) {
@@ -163,11 +164,12 @@ function endQuestion(g) {
   const order = ranked(g);
   const rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
   const correctCount = responses.filter(r => r.correct).length;
-  io.to(`host:${g.pin}`).emit('reveal', {
+  g.lastReveal = {
     index: g.current, counts, correct: q.correct, answered: g.answers.size, players: g.players.size,
     correctCount, responses,
     roster: order.map(p => ({ id: p.id, name: p.name, roll: p.roll, score: p.score }))
-  });
+  };
+  io.to(`host:${g.pin}`).emit('reveal', g.lastReveal);
   for (const p of g.players.values()) {
     if (!p.socketId) continue;
     const a = p.answers[g.current];
@@ -183,7 +185,8 @@ function endQuestion(g) {
 function leaderboard(g) {
   g.state = 'leaderboard';
   const top = ranked(g).slice(0, 10).map(p => ({ name: p.name, roll: p.roll, score: p.score }));
-  io.to(`host:${g.pin}`).emit('leaderboard', { index: g.current, total: g.questions.length, top });
+  g.lastBoard = { index: g.current, total: g.questions.length, top };
+  io.to(`host:${g.pin}`).emit('leaderboard', g.lastBoard);
   touch(g);
 }
 
@@ -204,7 +207,79 @@ function finish(g) {
 function hostSnapshot(g) {
   const snap = { pin: g.pin, state: g.state, settings: g.settings, questions: g.questions, current: g.current, players: playerList(g) };
   if (g.state === 'question') snap.question = questionForHost(g);
+  if (g.state === 'paused') snap.paused = pauseInfo(g);
   return snap;
+}
+
+// RQ_PAUSE_V1 --------------------------------------------------- pause / resume / restart
+function pauseInfo(g) {
+  const q = g.questions[g.current] || { time: 0 };
+  return { from: g.paused.from, index: g.current, total: g.questions.length, remainingMs: g.paused.remaining,
+    time: q.time, players: g.players.size, answered: g.paused.from === 'question' ? g.answers.size : null };
+}
+
+function toPlayers(g, ev, data) {
+  for (const p of g.players.values()) if (p.socketId) io.to(p.socketId).emit(ev, data);
+}
+
+function pauseGame(g) {
+  if (!['question', 'reveal', 'leaderboard'].includes(g.state)) return;
+  const now = Date.now();
+  clearTimeout(g.timer);
+  g.paused = { from: g.state, at: now, remaining: g.state === 'question' ? Math.max(0, g.qEnd - now) : 0 };
+  g.state = 'paused';
+  io.to(`host:${g.pin}`).emit('paused', pauseInfo(g));
+  toPlayers(g, 'paused');
+  touch(g);
+}
+
+function resumeGame(g) {
+  if (g.state !== 'paused') return;
+  const { from, at } = g.paused;
+  const pausedFor = Date.now() - at;
+  g.paused = null;
+  g.state = from;
+  if (from === 'question') {
+    // the clock was stopped: move the question's start and end forward by the paused time
+    g.qStart += pausedFor; g.qEnd += pausedFor;
+    clearTimeout(g.timer);
+    g.timer = setTimeout(() => endQuestion(g), Math.max(0, g.qEnd - Date.now()) + 400);
+    io.to(`host:${g.pin}`).emit('question', questionForHost(g));
+    for (const p of g.players.values()) if (p.socketId) io.to(p.socketId).emit('question', questionForPlayer(g, p));
+  } else {
+    if (from === 'reveal' && g.lastReveal) io.to(`host:${g.pin}`).emit('reveal', g.lastReveal);
+    if (from === 'leaderboard' && g.lastBoard) io.to(`host:${g.pin}`).emit('leaderboard', g.lastBoard);
+    toPlayers(g, 'resumed', { from });
+  }
+  touch(g);
+}
+
+// Ask the paused question again with the full time; answers already given to it are removed
+function restartQuestion(g) {
+  if (g.state !== 'paused' || g.paused.from !== 'question') return;
+  const i = g.current;
+  for (const p of g.players.values()) {
+    const a = p.answers[i];
+    if (!a) continue;
+    p.score -= a.points || 0;
+    p.totalTime -= a.ms || 0;
+    if (a.correct) p.streak = Math.max(0, p.streak - 1);
+    delete p.answers[i];
+  }
+  g.paused = null;
+  g.current = i - 1;
+  startQuestion(g);
+}
+
+// Back to the lobby with every score at 0; students stay joined
+function restartQuiz(g) {
+  if (g.state === 'lobby') return;
+  clearTimeout(g.timer);
+  for (const p of g.players.values()) { p.score = 0; p.streak = 0; p.totalTime = 0; p.answers = {}; }
+  g.current = -1; g.state = 'lobby'; g.paused = null; g.answers = new Map(); g.lastReveal = null; g.lastBoard = null;
+  io.to(`host:${g.pin}`).emit('restarted', { players: playerList(g) });
+  toPlayers(g, 'restarted');
+  touch(g);
 }
 
 // ---------------------------------------------------------------- sockets
@@ -232,6 +307,9 @@ io.on('connection', socket => {
     if (!g || g.hostToken !== data.hostToken) return cb({ error: 'gone' });
     role = 'host'; game = g; socket.join(`host:${g.pin}`);
     cb({ ok: true, snapshot: hostSnapshot(g) });
+    // a reloaded teacher screen gets the answer chart or scoreboard back
+    if (g.state === 'reveal' && g.lastReveal) socket.emit('reveal', g.lastReveal);
+    if (g.state === 'leaderboard' && g.lastBoard) socket.emit('leaderboard', g.lastBoard);
   });
 
   const hostOnly = fn => (...args) => { if (role === 'host' && game) fn(game, ...args); };
@@ -253,6 +331,10 @@ io.on('connection', socket => {
     g.players.delete(pid);
     pushPlayers(g);
   }));
+  socket.on('host:pause', hostOnly(g => pauseGame(g)));
+  socket.on('host:resumeGame', hostOnly(g => resumeGame(g)));
+  socket.on('host:restartQuestion', hostOnly(g => restartQuestion(g)));
+  socket.on('host:restartQuiz', hostOnly(g => restartQuiz(g)));
   socket.on('host:end', hostOnly(g => {
     for (const p of g.players.values()) if (p.socketId) io.to(p.socketId).emit('gameClosed');
     clearTimeout(g.timer);
@@ -298,6 +380,7 @@ io.on('connection', socket => {
     cb = typeof cb === 'function' ? cb : () => {};
     const g = game, p = me;
     if (role !== 'player' || !g || !p || !g.players.has(p.id)) return cb({ error: 'Not in a game' });
+    if (g.state === 'paused') return cb({ error: 'Paused' });
     if (g.state !== 'question' || Number(data && data.index) !== g.current) return cb({ error: 'Too late' });
     if (g.answers.has(p.id)) return cb({ ok: true, duplicate: true });
     const now = Date.now();

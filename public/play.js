@@ -18,8 +18,8 @@
   let tick = null, readyT = null;
 
   function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id); }
-  function setScore(v) { score = v; for (const id of ['wScore', 'qScore', 'sScore', 'rScore', 'fScore']) $(id).textContent = v; }
-  function setName() { for (const id of ['wName', 'sName', 'rName', 'fName']) $(id).textContent = `${me.name} · ${me.roll}`; }
+  function setScore(v) { score = v; for (const id of ['wScore', 'qScore', 'sScore', 'rScore', 'fScore', 'pScore']) $(id).textContent = v; }
+  function setName() { for (const id of ['wName', 'sName', 'rName', 'fName', 'pName']) $(id).textContent = `${me.name} · ${me.roll}`; }
   function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
   let wakeLock = null;
   async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {} }
@@ -63,6 +63,7 @@
   function applyState(res) {
     if (res.state === 'question' && res.question) onQuestion(res.question);
     else if (res.state === 'ended' && res.final) onFinal(res.final);
+    else if (res.state === 'paused') showPause();
     else if (res.state === 'lobby') { $('wTitle').textContent = "You're in!"; $('wMsg').textContent = 'See your name on the screen?'; show('waitScreen'); }
     else { $('wTitle').textContent = "You're in!"; $('wMsg').textContent = 'Look at the screen – the next question is coming.'; show('waitScreen'); }
   }
@@ -163,6 +164,28 @@
     show('msgScreen');
   }
   $('mBtn').onclick = () => { location.href = '/play'; };
+  // RQ_PAUSE_V1 ------------------------------------------------ paused / resumed / restarted
+  let beforePause = null;
+  function showPause() {
+    clearInterval(tick); clearTimeout(readyT);
+    const vis = [...document.querySelectorAll('.screen')].find(s => !s.classList.contains('hidden'));
+    if (vis && vis.id !== 'pauseScreen') beforePause = vis.id;
+    show('pauseScreen');
+  }
+  socket.on('paused', showPause);
+  socket.on('resumed', () => {
+    const back = beforePause && !['qScreen', 'readyScreen', 'joinScreen'].includes(beforePause) ? beforePause : null;
+    if (back) show(back);
+    else { $('wTitle').textContent = 'Back on!'; $('wMsg').textContent = 'Look at the screen – the quiz continues.'; show('waitScreen'); }
+  });
+  socket.on('restarted', () => {
+    clearInterval(tick); clearTimeout(readyT);
+    setScore(0);
+    $('wTitle').textContent = 'Quiz restarted';
+    $('wMsg').textContent = 'Your score is back to 0. Get ready for question 1!';
+    show('waitScreen');
+  });
+
   socket.on('kicked', () => { store.del('rq_player'); me = null; message('Removed', 'The teacher removed you from this game.'); });
   socket.on('gameClosed', () => { store.del('rq_player'); me = null; message('Game closed', 'The teacher has closed this game.'); });
   socket.on('replaced', () => { me = null; message('Joined elsewhere', 'You are now playing from another device or tab.'); });
