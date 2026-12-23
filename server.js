@@ -127,7 +127,8 @@ function questionForHost(g) {
 function questionForPlayer(g, p) {
   const q = g.questions[g.current];
   return { index: g.current, total: g.questions.length, nOptions: q.options.length,
-    options: g.settings.showText ? q.options : null, q: g.settings.showText ? q.q : null,
+    // RQ_LETTERS_V1: phones never get the question or option text – students read them on the projector
+    options: null, q: null,
     time: q.time, remainingMs: Math.max(0, g.qEnd - Date.now()), answered: p ? p.answers[g.current] != null : false };
 }
 

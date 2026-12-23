@@ -141,9 +141,11 @@ the next quiz.
 Any question can have its own scoring instead – see the three optional
 columns under "Making question files" below.
 
-The tick box "Show question & options on students' phones" is useful
-in a large hall where the back rows can't read the projector. Untick
-it for Kahoot-style coloured shapes only.
+Students' phones show only four big buttons – A, B, C, D – in the same
+colours and shapes as the options on the projector (RQ_LETTERS_V1).
+The question and the option text appear only on the teacher's screen,
+where every option starts with its letter, so students read the
+projector and tap the matching letter.
 
 
 ---------------------------------------------------------------------

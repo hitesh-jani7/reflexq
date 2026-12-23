@@ -98,6 +98,12 @@
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 20px 18px; }
   .tile { min-height: 96px; border-radius: 6px; color: #fff; display: flex; align-items: center; gap: 18px; padding: 14px 22px; font-size: clamp(18px, 2.2vw, 30px); font-weight: 800; box-shadow: var(--shadow); transition: opacity .3s; }
   .tile .shape { font-size: 42px; }
+  /* RQ_LETTERS_V1 */
+  .tile .lt { flex: none; min-width: 1.6em; text-align: center; font-weight: 900; font-size: 1.2em; background: rgba(255,255,255,.25); border-radius: 6px; padding: 2px 10px; }
+  .bar .foot { display: flex !important; align-items: center; justify-content: center; gap: 6px; color: #fff; font-weight: 900; font-size: 20px; }
+  .phonenote { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: var(--muted); }
+  .phonenote .abcd { display: inline-flex; gap: 3px; }
+  .phonenote .abcd b { width: 22px; height: 22px; border-radius: 4px; color: #fff; display: grid; place-items: center; font-size: 12px; }
   .tile .mark { margin-left: auto; font-size: 40px; }
   .tile.dim { opacity: .28; }
   .qfoot { display: flex; justify-content: space-between; align-items: center; padding: 0 24px 12px; font-weight: 800; color: var(--muted); }
@@ -225,7 +231,8 @@
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <div class="row" style="gap:14px"><h2 style="margin:0;font-size:20px" id="qCountTitle">Questions</h2>
           <button class="clearbtn" id="clearQBtn" title="Remove these questions from the screen">Clear questions</button></div>
-        <label class="toggle"><input type="checkbox" id="showText" checked> Show question &amp; options on students' phones</label>
+        <div class="phonenote"><span class="abcd"><b class="c0">A</b><b class="c1">B</b><b class="c2">C</b><b class="c3">D</b></span> Students' phones show only A, B, C, D – they read the question on this screen.</div>
+        <input type="checkbox" id="showText" class="hidden" aria-hidden="true" tabindex="-1">
       </div>
       <div class="scoring">
         <label class="field">Scoring
@@ -255,7 +262,7 @@
 <section id="lobby" class="screen bg-pattern hidden">
   <div class="topbar"><span class="logo"><img src="/icon-192.png" alt=""><span id="lobbyTitle">ReflexQ</span></span>
     <div class="right">
-      <label class="toggle" style="color:#fff;font-size:14px"><input type="checkbox" id="showText2"> Text on phones</label>
+      <input type="checkbox" id="showText2" class="hidden" aria-hidden="true" tabindex="-1">
       <button class="iconbtn musicBtn" title="Music on/off (M key)">♪ Music on</button>
       <button class="iconbtn" id="fsBtn2">Full screen</button>
       <button class="iconbtn" id="cancelBtn">Cancel game</button></div></div>

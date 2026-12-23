@@ -84,9 +84,10 @@
     $('qNum').textContent = `${q.index + 1} of ${q.total}`;
     if (q.answered) { showSent(null); return; }
     const box = $('answers');
-    box.className = 'answers' + (q.options ? ' text' : q.nOptions === 2 ? ' two' : '');
+    // RQ_LETTERS_V1: only the lettered buttons – the question and options are on the projector
+    box.className = 'answers' + (q.nOptions === 2 ? ' two' : '');
     box.innerHTML = Array.from({ length: q.nOptions }, (_, k) =>
-      `<button class="ans c${k}" data-k="${k}">${SH[k]}${q.options ? `<span>${esc(q.options[k])}</span>` : ''}</button>`).join('');
+      `<button class="ans c${k}" data-k="${k}" aria-label="Answer ${L[k]}">${SH[k]}<span class="lt">${L[k]}</span></button>`).join('');
     $('qTxt').classList.toggle('hidden', !q.q);
     $('qTxt').textContent = q.q || '';
     const t = () => {
@@ -125,7 +126,7 @@
     clearTimeout(readyT);
     $('sTitle').textContent = 'Answer locked in';
     $('chosen').className = 'chosen' + (k != null ? ` c${k}` : '');
-    $('chosen').innerHTML = k != null ? SH[k] : '';
+    $('chosen').innerHTML = k != null ? `<div class="wrap">${SH[k]}<span class="lt">${L[k]}</span></div>` : '';
     $('chosen').style.display = k != null ? '' : 'none';
     show('sentScreen');
   }

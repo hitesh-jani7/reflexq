@@ -505,7 +505,8 @@
     hidePause();
     $('rightBox').innerHTML = `<div class="big" id="acount">${q.answered || 0}</div>Answers`;
     $('qmid').innerHTML = q.image ? `<img src="${esc(q.image)}" alt="">` : '';
-    $('tiles').innerHTML = q.options.map((o, k) => `<div class="tile c${k}" data-k="${k}">${SH[k]}<span>${esc(o)}</span><span class="mark"></span></div>`).join('');
+    // RQ_LETTERS_V1: options start with their letter, matching the A–D buttons on the phones
+    $('tiles').innerHTML = q.options.map((o, k) => `<div class="tile c${k}" data-k="${k}">${SH[k]}<span class="lt">${L[k]}</span><span>${esc(o)}</span><span class="mark"></span></div>`).join('');
     const end = Date.now() + q.remainingMs;
     const lead = q.remainingMs - q.time * 1000;
     lockUntil = Date.now() + Math.max(0, lead) + 2000;
@@ -538,7 +539,7 @@
     const q = rec.questions[d.index] || { options: d.counts.map((_, k) => L[k]) };
     if (!$('tiles').children.length) {
       $('qtext').textContent = q.q || '';
-      $('tiles').innerHTML = q.options.map((o, k) => `<div class="tile c${k}">${SH[k]}<span>${esc(o)}</span><span class="mark"></span></div>`).join('');
+      $('tiles').innerHTML = q.options.map((o, k) => `<div class="tile c${k}">${SH[k]}<span class="lt">${L[k]}</span><span>${esc(o)}</span><span class="mark"></span></div>`).join('');
     }
     [...$('tiles').children].forEach((t, k) => {
       t.classList.toggle('dim', k !== d.correct);
@@ -549,7 +550,7 @@
       <div class="bar ${k === d.correct ? '' : 'wrong'}">
         <div class="val">${k === d.correct ? '✔ ' : ''}${c}</div>
         <div class="fill c${k}" data-h="${Math.round(c / max * 100)}"></div>
-        <div class="foot c${k}">${SH[k]}</div>
+        <div class="foot c${k}">${SH[k]}${L[k]}</div>
       </div>`).join('')}</div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       for (const f of $('qmid').querySelectorAll('.fill')) f.style.height = `calc((100% - 90px) * ${f.dataset.h / 100})`;
